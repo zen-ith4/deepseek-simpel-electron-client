@@ -1,0 +1,36 @@
+{
+  "name": "deepseek",
+  "version": "1.0.0",
+  "description": "DeepSeek desktop wrapper",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "local.deepseek.wrapper",
+    "productName": "DeepSeek",
+    "files": [
+      "main.js",
+      "package.json",
+      "icon.png"
+    ],
+    "icon": "build/icon.png",
+    "linux": {
+      "target": "AppImage",
+      "category": "Utility",
+      "icon": "build/icon.png",
+      "executableName": "deepseek"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "artifactName": "DeepSeek-${version}.${ext}"
+  },
+  "author": "local"
+}
