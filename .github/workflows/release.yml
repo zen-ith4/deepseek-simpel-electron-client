@@ -1,0 +1,92 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            label: Linux
+            builder_args: --linux AppImage --publish never
+            artifact_name: linux-appimage
+            artifact_glob: dist/*.AppImage
+          - os: windows-latest
+            label: Windows
+            builder_args: --win nsis --publish never
+            artifact_name: windows-exe
+            artifact_glob: dist/*.exe
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+        # No npm cache: this repo has no lockfile yet, and setup-node's
+        # cache expects one to key on.
+
+      - name: Install dependencies (lockfile present)
+        if: hashFiles('package-lock.json') != ''
+        run: npm ci
+
+      - name: Install dependencies (no lockfile)
+        if: hashFiles('package-lock.json') == ''
+        run: npm install
+
+      # --publish never: electron-builder must not try to publish on its
+      # own. The single "release" job below uploads assets exactly once,
+      # so the two matrix jobs never race to create the release.
+      # The Windows .exe is unsigned; no signing is configured.
+      - name: Build with electron-builder (${{ matrix.label }})
+        run: npx electron-builder ${{ matrix.builder_args }}
+
+      - name: Upload build artifact (${{ matrix.label }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_glob }}
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        run: |
+          cd release-assets
+          sha256sum *.AppImage *.exe > SHA256SUMS
+          cat SHA256SUMS
+
+      # Third-party action: softprops/action-gh-release.
+      # actions/checkout, actions/setup-node, actions/upload-artifact and
+      # actions/download-artifact above are official GitHub actions.
+      # No signing secrets are used; the release is created with the
+      # workflow's automatic GITHUB_TOKEN (contents: write above).
+      - name: Create release and upload assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/*.AppImage
+            release-assets/*.exe
+            release-assets/SHA256SUMS
